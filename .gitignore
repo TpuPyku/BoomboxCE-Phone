@@ -1,0 +1,8 @@
+# Gradle and Android Studio output, the SDK path, signing keys (they live outside the repo)
+.gradle/
+.kotlin/
+build/
+bin/
+local.properties
+*.jks
+*.keystore

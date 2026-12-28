@@ -1,7 +1,9 @@
 // Updater.kt - the app's update on the phone: looked for when the screen opens and by a job each JOB_EVERY (also with
 // the app closed); found - the open screen's popup, else a notification, once for a version (the user 2026-12-28). It is
-// downloaded and given to Android's own installer by the button (Update.kt; the owner agrees in Android's window). The
-// APK is checked first: this app's package, a later version. The installer's answers: UpdateReceiver (not exported).
+// downloaded and given to Android's own installer by the button (Update.kt). Android asks in its own
+// window the first time; from Android 12 on not again, once the app has installed itself (as Metrolist does). The APK
+// is checked first: this app's package, a later version. UpdateReceiver (not exported): the installer's answers, and
+// the app replaced - the server that ran goes on, a notification tells it.
 package boombox.phone.app
 
 import android.app.Notification
@@ -77,15 +79,20 @@ object Updater {
     }
 
     private fun notify(c: Context, v: String) {
-        val told = c.getSharedPreferences("update", Context.MODE_PRIVATE)
-        if (told.getString("told", "") == v) return
-        told.edit().putString("told", v).apply()
+        if (prefs(c).getString("told", "") == v) return
+        prefs(c).edit().putString("told", v).apply()
+        note(c, "Есть новая версия BoomboxCE Phone: $v", "Нажмите, чтобы скачать обновление")
+    }
+
+    private fun prefs(c: Context) = c.getSharedPreferences("update", Context.MODE_PRIVATE)
+
+    private fun note(c: Context, title: String, text: String) {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Обновления", NotificationManager.IMPORTANCE_DEFAULT))
         nm.notify(NOTE, Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_note)
-            .setContentTitle("Есть новая версия BoomboxCE Phone: $v")
-            .setContentText("Нажмите, чтобы скачать обновление")
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .setAutoCancel(true)
             .build())
@@ -142,7 +149,8 @@ object Updater {
             }
             ours(app, f)
             file = f
-            say("Открываю установку…")
+            say("Устанавливаю… Приложение закроется, это нормально")
+            prefs(app).edit().putBoolean("server", ServerService.running).commit()
             hand(app, f)
         }, "Не удалось скачать. Проверьте интернет и нажмите ещё раз")
     }
@@ -164,6 +172,7 @@ object Updater {
         val id = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(c.packageName)
             setSize(f.length())
+            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         })
         try {
             pi.openSession(id).use { s ->
@@ -180,6 +189,21 @@ object Updater {
         }
     }
 
+    /** This version just put over the old one: the server that ran before starts again. */
+    fun replaced(c: Context) {
+        val ran = prefs(c).getBoolean("server", false)
+        prefs(c).edit().remove("server").apply()
+        val on = ran && try {
+            c.startForegroundService(Intent(c, ServerService::class.java))
+            true
+        } catch (e: IllegalStateException) {   // (not let start from the background)
+            Log.w("BoomboxCE", "update: $e")
+            false
+        }
+        note(c, "BoomboxCE Phone обновлён до $VER",
+            if (on) "Сервер снова работает" else "Нажмите, чтобы открыть и запустить сервер")
+    }
+
     fun answered(c: Context, i: Intent) {
         val st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         Log.i("BoomboxCE", "update: status $st ${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
@@ -187,7 +211,7 @@ object Updater {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val ask = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                say("Нажмите «Обновить» в окне Android. Потом откройте приложение и запустите сервер")
+                say("Нажмите «Обновить» в окне Android. Приложение закроется, это нормально")
                 c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             PackageInstaller.STATUS_SUCCESS -> say("")
@@ -208,5 +232,6 @@ class UpdateJob : JobService() {
 }
 
 class UpdateReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) = Updater.answered(c, i)
+    override fun onReceive(c: Context, i: Intent) =
+        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) Updater.replaced(c) else Updater.answered(c, i)
 }

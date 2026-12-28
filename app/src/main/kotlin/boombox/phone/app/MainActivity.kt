@@ -110,7 +110,9 @@ class MainActivity : Activity(), Updater.Screen {
 
     override fun offerUpdate(version: String) {
         AlertDialog.Builder(this).setTitle("Есть новая версия $version")
-            .setMessage("У вас $VER. Скачать и установить обновление? Сервер на это время остановится.")
+            .setMessage("У вас $VER. Скачать и установить обновление? Если сервер работает, после установки он запустится " +
+                "сам.\n\nПриложение не из Google Play, поэтому Play Защита может показать предупреждение. Тогда нажмите " +
+                "«Подробнее» → «Всё равно установить».")
             .setPositiveButton("Скачать") { _, _ -> update() }
             .setNegativeButton("Позже", null).show()
     }

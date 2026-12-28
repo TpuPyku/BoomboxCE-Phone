@@ -217,6 +217,12 @@ class InnerTubeYt(cookie: String?) : Yt {
 
     @Volatile private var visitor: String? = null
 
+    // About every fifth guest YouTube hands out (measured 2026-12-28: 4 of 18) gets only the first part of a file, then
+    // 403 for every address; kept till the app's restart, it broke nearly every video. Another one, for the songs too.
+    override fun refused() {
+        runCatching { ask { tube.fetchFreshVisitorData() } }.getOrNull()?.let { visitor = it }
+    }
+
     override fun rate(videoId: String, rating: Int) {
         ask {
             when (rating) {

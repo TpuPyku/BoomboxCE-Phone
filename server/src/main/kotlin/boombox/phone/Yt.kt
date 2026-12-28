@@ -67,6 +67,8 @@ interface Yt {
     fun clip(t: Track): String
     fun audio(videoId: String): Media
     fun video(videoId: String, maxHeight: Int): VideoMedia
+    /** A file of theirs was refused (403): the next address is asked for as another guest. */
+    fun refused() {}
     /** rating: 1 like, -1 dislike, 0 neither. */
     fun rate(videoId: String, rating: Int)
     fun artist(id: String): Shelf

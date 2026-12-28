@@ -51,6 +51,21 @@ class NetTest {
         }
     }
 
+    // A 403: the next address as another guest; anything else that failed: the same one
+    @Test fun onlyARefusalChangesTheGuest() {
+        for ((status, want) in listOf(403 to true, 500 to false)) {
+            val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            s.createContext("/") { x -> x.sendResponseHeaders(status, -1); x.close() }
+            s.start()
+            try {
+                val told = ArrayList<Boolean>()
+                val h = HeadBytes(Source(media("http://127.0.0.1:${s.address.port}/0"), 1) { told.add(it); media("http://127.0.0.1:${s.address.port}/1") })
+                assertFailsWith<IOException> { h.read(0, ByteArray(16), 0, 16) }
+                assertEquals(setOf(want), told.toSet(), "$status")
+            } finally { s.stop(0) }
+        }
+    }
+
     @Test fun severalConnectionsGiveTheSame() = served(3) { u ->
         val asked = java.util.concurrent.atomic.AtomicInteger()
         PartialFile(Source(media("$u/0"), 1) { media("$u/${asked.incrementAndGet()}") }, tmp(), 4).use { f ->

@@ -24,16 +24,16 @@ private const val WINDOW = 8192    // a fragment's head: 5 s of a 30 fps picture
 private const val AT_ONCE = 8
 
 /** A file's address and how to get another when YouTube lets it go. */
-class Source(first: Media, private val pauseMs: Long = 500, private val renew: () -> Media) {
+class Source(first: Media, private val pauseMs: Long = 500, private val renew: (refused: Boolean) -> Media) {
     @Volatile private var cur = first
     val length = first.length
 
     fun now() = cur
 
     /** After `bad` failed: another address (one a few readers failed on is asked for once). */
-    @Synchronized fun instead(bad: Media): Media {
+    @Synchronized fun instead(bad: Media, refused: Boolean): Media {
         if (cur !== bad) return cur
-        val m = renew()
+        val m = renew(refused)
         if (m.length != length) throw YtError("YouTube дал другой файл")
         cur = m
         return m
@@ -51,7 +51,7 @@ class Source(first: Media, private val pauseMs: Long = 500, private val renew: (
                 if (stop() || ++failed >= TRIES) throw e
                 Thread.sleep(pauseMs * minOf(failed, 5))
                 if (e is SocketTimeoutException) continue   // (a connection hung: the address is good)
-                try { instead(m) } catch (e2: IOException) { /* (no network now: the next try) */ }
+                try { instead(m, e is Refused) } catch (e2: IOException) { /* (no network now: the next try) */ }
             }
         }
     }

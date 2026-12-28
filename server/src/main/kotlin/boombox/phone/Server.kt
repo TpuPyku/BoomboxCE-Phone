@@ -219,7 +219,7 @@ class Server(
     private fun track(id: String): InputStream {
         val m = yt.audio(id)
         if (m.length <= 0) return RangedInput(m)   // (no length told: one plain request)
-        return PartialInput(PartialFile(Source(m) { yt.audio(id) }, File(dir, "track${files.incrementAndGet()}.a"), 3))
+        return PartialInput(PartialFile(Source(m) { no -> if (no) yt.refused(); yt.audio(id) }, File(dir, "track${files.incrementAndGet()}.a"), 3))
     }
 
     private class PeerGone(e: Exception) : Exception(e)

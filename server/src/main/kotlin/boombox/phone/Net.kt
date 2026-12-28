@@ -11,6 +11,9 @@ import java.net.URI
 const val PIECE = 1L shl 20
 private const val SMALL = 64L shl 10
 
+/** YouTube refuses the file (403): the address is over, or the guest it was given to is a bad one (InnerTubeYt.refused). */
+class Refused : IOException("ответ сервера 403")
+
 /** The file from `start` on, to `end` (not included; -1: to its end). */
 class RangedInput(private val media: Media, private val start: Long = 0, end: Long = -1) : InputStream() {
     private val stop = if (end < 0) media.length else end
@@ -54,7 +57,7 @@ class RangedInput(private val media: Media, private val start: Long = 0, end: Lo
         if (c.responseCode !in (if (media.byHeader) 206..206 else 200..299)) {
             val code = c.responseCode
             c.disconnect()
-            throw IOException("ответ сервера $code")
+            throw if (code == 403) Refused() else IOException("ответ сервера $code")
         }
         conn = c
         cur = c.inputStream

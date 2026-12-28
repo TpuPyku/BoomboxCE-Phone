@@ -63,8 +63,8 @@ class Videos(private val yt: Yt, private val dir: File, private val vk: Vk) {
             try {
                 if (vkRef(id) != null) return ready(id, maxHeight)
                 val m = yt.video(id, maxHeight)
-                val video = Source(m.video) { yt.video(id, maxHeight).video }
-                val audio = Source(m.audio) { yt.video(id, maxHeight).audio }
+                val video = Source(m.video) { no -> if (no) yt.refused(); yt.video(id, maxHeight).video }
+                val audio = Source(m.audio) { no -> if (no) yt.refused(); yt.video(id, maxHeight).audio }
                 val sound = CompletableFuture.supplyAsync { mediaTrack(HeadBytes(audio), 1) }
                 val tracks = listOf(mediaTrack(HeadBytes(video)), sound.join())
                 t0 = System.nanoTime()

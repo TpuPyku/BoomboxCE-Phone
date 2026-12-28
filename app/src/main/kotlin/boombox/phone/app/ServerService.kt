@@ -105,7 +105,7 @@ class ServerService : Service() {
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_note)
             .setContentTitle("BoomboxCE: сервер YouTube Music")
-            .setContentText(addresses().joinToString(", ") { "$it:$PORT" }.ifEmpty { "нет сети" })
+            .setContentText(addresses().firstOrNull()?.let { "Адрес для ГУ: $it:$PORT" } ?: "нет сети")
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Остановить", stop).build())
             .setOngoing(true)

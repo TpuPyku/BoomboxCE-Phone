@@ -1,6 +1,6 @@
-// MainActivity.kt - the app's one screen: the server on / off and the address for the head unit (the hotspot's, big;
-// the mobile network's and VPN's not shown), the Google login, the hint for the head unit (its Wi-Fi to this phone's
-// hotspot; BoomboxCE finds the phone as its gateway, or takes the address). Below the system bars (edge-to-edge).
+// MainActivity.kt - the app's one screen: the server on / off and the one address for the head unit (the hotspot's,
+// big), the Google login, the hint for the head unit (its Wi-Fi to this phone's hotspot; BoomboxCE finds the phone as
+// its gateway, or takes the address), the app's version and update (Updater.kt). Below the system bars (edge-to-edge).
 package boombox.phone.app
 
 import android.Manifest
@@ -22,16 +22,19 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import boombox.phone.VER
 
-class MainActivity : Activity() {
+class MainActivity : Activity(), Updater.Screen {
     private lateinit var status: TextView
     private lateinit var address: TextView
-    private lateinit var others: TextView
     private lateinit var asked: TextView
     private lateinit var account: TextView
     private lateinit var serverBtn: Button
     private lateinit var loginBtn: Button
     private lateinit var batteryBtn: Button
+    private lateinit var updateBtn: Button
+    private lateinit var updateText: TextView
+    private var permitAsked = false   // (Android's settings opened for the update: goes on when back)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,12 +49,13 @@ class MainActivity : Activity() {
         col.addView(text(22f).apply { text = "BoomboxCE Phone"; gravity = Gravity.START })
         status = text(16f).also(col::addView)
         address = text(28f).apply { setTypeface(typeface, Typeface.BOLD); setTextIsSelectable(true) }.also(col::addView)
-        others = text(13f).also(col::addView)
         asked = text(13f).also(col::addView)
         serverBtn = button("") { toggleServer() }.also(col::addView)
         account = text(16f).also(col::addView)
         loginBtn = button("") { toggleLogin() }.also(col::addView)
         batteryBtn = button("Не экономить батарею на сервере") { askBattery() }.also(col::addView)
+        updateBtn = button("") { update() }.also(col::addView)
+        updateText = text(13f).also(col::addView)
         col.addView(text(14f).apply {
             text = "Как слушать на ГУ:\n" +
                 "1. Включите точку доступа на телефоне, подключите ГУ к ней по Wi-Fi.\n" +
@@ -88,6 +92,39 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        Updater.opened(this, this)
+        if (permitAsked && packageManager.canRequestPackageInstalls()) Updater.install(this)
+        permitAsked = false
+    }
+
+    override fun onPause() {
+        Updater.screen = null
+        super.onPause()
+    }
+
+    override fun updateChanged() {
+        val v = Updater.version
+        updateBtn.text = if (v.isEmpty()) "Проверить обновление" else "Обновить до $v"
+        updateText.text = Updater.text.ifEmpty { "Версия $VER" }
+    }
+
+    override fun offerUpdate(version: String) {
+        AlertDialog.Builder(this).setTitle("Есть новая версия $version")
+            .setMessage("У вас $VER. Скачать и установить обновление? Сервер на это время остановится.")
+            .setPositiveButton("Скачать") { _, _ -> update() }
+            .setNegativeButton("Позже", null).show()
+    }
+
+    private fun update() {
+        if (Updater.version.isEmpty()) return Updater.check(this, true)
+        if (packageManager.canRequestPackageInstalls()) return Updater.install(this)
+        AlertDialog.Builder(this).setTitle("Разрешите установку")
+            .setMessage("Android ставит обновление, только если приложению это разрешено. Сейчас откроются настройки: " +
+                "включите «Разрешить установку из этого источника» и вернитесь назад. Это нужно один раз.")
+            .setPositiveButton("Открыть настройки") { _, _ ->
+                permitAsked = true
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            }.setNegativeButton("Отмена", null).show()
     }
 
     private fun refresh() {
@@ -100,8 +137,6 @@ class MainActivity : Activity() {
         }
         address.text = if (on && where.isNotEmpty()) "${where[0]}:$PORT" else ""
         address.visibility = if (address.text.isEmpty()) View.GONE else View.VISIBLE
-        others.text = if (on && where.size > 1) "другие адреса телефона: " + where.drop(1).joinToString(", ") { "$it:$PORT" } else ""
-        others.visibility = if (others.text.isEmpty()) View.GONE else View.VISIBLE
         asked.text = when {
             !on -> ""
             ServerService.lastAsk == 0L || ServerService.requests == 0 -> "ГУ ещё не обращалось"

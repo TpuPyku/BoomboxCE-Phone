@@ -32,7 +32,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 const val APP = "BoomboxCE-Phone"
-const val VER = "0.6.4"   // (the app's: app/build.gradle.kts; the unit asks to update an older one)
+const val VER = "0.6.5"   // (the app's: app/build.gradle.kts; the unit asks to update an older one)
 
 fun errorJson(text: String) = buildJsonObject { put("error", text) }.toString()
 

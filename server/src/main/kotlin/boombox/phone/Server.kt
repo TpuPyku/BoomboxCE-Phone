@@ -19,8 +19,10 @@ class Server(
     /** A cover's bytes from YouTube's picture hosts (the tests: made up). */
     private val images: (String) -> ByteArray = ::fetchImage,
     private val vk: Vk = VkWeb(),
+    /** Where each source stopped (Places.kt), null - not kept over a restart. */
+    places: File? = null,
 ) {
-    private val station = Station(yt)
+    private val station = Station(yt, Places(places))
     private val videos = Videos(yt, dir, vk)
     private val streams = AtomicInteger()
     private val files = AtomicInteger()
@@ -183,12 +185,15 @@ class Server(
             val seq = q.seq
             val t = q.current() ?: break
             clip(t)
+            var first = true
             try {
                 track(t.id).use { input ->
                     val reader = AdtsReader(input)
                     while (station.live(gen) && q.seq == seq) {
                         val f = reader.next() ?: break
                         val o = out ?: resp.head(200, "audio/aac", null, mapOf("Cache-Control" to "no-cache")).also { out = it }
+                        if (first) station.started(q, t)   // (it plays: remembered)
+                        first = false
                         try {
                             o.write(f)
                             o.flush()

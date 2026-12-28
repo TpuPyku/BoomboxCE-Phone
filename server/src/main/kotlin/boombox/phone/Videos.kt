@@ -7,6 +7,7 @@ package boombox.phone
 
 import boombox.phone.media.Bytes
 import boombox.phone.media.Joined
+import boombox.phone.media.mediaStart
 import boombox.phone.media.mediaTrack
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -21,6 +22,11 @@ class VideoState(val state: String, val progress: Int, val error: String?, val f
 
 /** How many seconds ahead a video starts with: here so many of all after `elapsed` seconds of downloading. */
 fun startNeeds(here: Double, all: Double, elapsed: Double): Double = minOf(all, if (here >= elapsed) START_S else START_SLOW_S)
+
+/** How many seconds from the start of a ready file `end` bytes of it give: its tables (up to `media`: 3 - 14 MB for a
+ *  film of hours, the user 2026-12-28: it was started inside them and failed) play nothing. */
+fun readySeconds(end: Long, media: Long, length: Long, seconds: Double) =
+    if (end <= media) 0.0 else seconds * (end - media) / (length - media)
 
 /** ... a ready file's. */
 fun readyNeeds(here: Double, all: Double, elapsed: Double): Double = minOf(all, if (here >= 2 * elapsed) START_FAST_S else START_S)
@@ -76,9 +82,10 @@ class Videos(private val yt: Yt, private val dir: File, private val vk: Vk) {
             val f = Source(v.media) { vk.video(id, maxHeight).media }
             seconds = v.seconds.toDouble()
             needs = ::readyNeeds
+            val media = mediaStart(HeadBytes(f))
             t0 = System.nanoTime()
-            val p = part(f, "v", 2, maxOf(4L shl 20, (f.length / seconds * LEAD_S).toLong()))
-            here = { seconds * p.endFrom(0) / p.length }
+            val p = part(f, "v", 6, media + maxOf(4L shl 20, (f.length / seconds * LEAD_S).toLong()))
+            here = { readySeconds(p.endFrom(0), media, p.length, seconds) }
             out = p
         }
 
@@ -118,8 +125,9 @@ class Videos(private val yt: Yt, private val dir: File, private val vk: Vk) {
             }
         }
         val s = j.state()
-        if (s.error != null) synchronized(jobs) { if (jobs[key] === j) jobs.remove(key) }   // (told once: the next ask tries again)
-        return s
+        if (s.error == null) return s
+        synchronized(jobs) { if (jobs[key] === j) jobs.remove(key) }   // (told once: the next ask tries again)
+        return if (j.ready) state(id, maxHeight) else s   // (it played, its download died since: from the start at once)
     }
 
     /** A video that can be played (by its served name "<id>-<height>"), null - not yet / not known. */

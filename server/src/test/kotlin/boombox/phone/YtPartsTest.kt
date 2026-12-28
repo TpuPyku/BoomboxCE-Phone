@@ -101,6 +101,46 @@ class YtPartsTest {
         assertEquals("axx", q.current()?.id)
     }
 
+    @Test fun aSourceGoesOnFromItsLastTrack() {
+        val t = (0 until 4).map { Track("t$it", "T\t$it", "A", 7, null, "UC", "MP") }
+        val yt = object : Yt by FakeYt(java.io.File(".")) {
+            override fun playlist(id: String) = t
+            override fun liked() = t
+            override fun mix() = Page(t.drop(2), null)
+            override fun radio(videoId: String) = Page(t, null)
+        }
+        val f = java.io.File.createTempFile("places", ".txt")
+        val old = Track("gone", "G", "A", 1)
+        Places(f).let { p ->
+            p["playlist/a"] = t[2]
+            p["playlist/b"] = old
+            p["liked/me"] = t[3]
+            p["radio/me"] = t[0]
+            p["radio/t1"] = t[3]
+        }
+        val s = Station(yt, Places(f))   // (the app started again)
+        fun first(kind: String, id: String) = s.open(kind, id).first
+        val q = first("playlist", "a")
+        assertEquals("t2", q.current()?.id)
+        assertTrue(q.prev())   // (the ones before it are there)
+        assertEquals("t1", q.current()?.id)
+        assertEquals("t0", first("playlist", "b").current()?.id)   // (no longer in the list: from its start)
+        val l = first("liked", "me")
+        assertEquals("t3", l.current()?.id)
+        val seen = HashSet<String>()
+        repeat(4) { seen.add(l.current()!!.id); l.next() }
+        assertEquals(4, seen.size)   // (none twice, none lost)
+        val w = first("radio", "me")
+        assertEquals("t0", w.current()?.id)
+        assertEquals("T 0", w.current()?.title)
+        assertTrue(w.next())
+        assertEquals("t2", w.current()?.id)
+        assertEquals("t0", first("radio", "t1").current()?.id)   // (a track's radio: YouTube's own first)
+        s.started(q, t[1])
+        assertEquals("t1", Places(f)["playlist/a"]?.id)
+        f.delete()
+    }
+
     @Test fun likedWithoutLoginIsAnError() {
         val s = Station(FakeYt(java.io.File("."), login = false))
         val e = runCatching { s.open("liked", "me") }.exceptionOrNull()

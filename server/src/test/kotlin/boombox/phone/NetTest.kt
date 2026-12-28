@@ -117,6 +117,11 @@ class NetTest {
     }
 
     @Test fun howMuchAheadIsEnough() {
+        assertEquals(15.0, readyNeeds(here = 40.0, all = 300.0, elapsed = 20.0))    // a ready file twice as fast
+        assertEquals(60.0, readyNeeds(here = 30.0, all = 300.0, elapsed = 20.0))
+        assertEquals(0.0, readySeconds(3_500_000, 3_580_000, 300_000_000, 4216.0))   // (a film's tables only)
+        assertEquals(50.0, readySeconds(150, 100, 200, 100.0))
+        assertEquals(100.0, readySeconds(200, 0, 200, 100.0))
         assertEquals(60.0, startNeeds(here = 40.0, all = 300.0, elapsed = 20.0))    // faster than it plays
         assertEquals(120.0, startNeeds(here = 40.0, all = 300.0, elapsed = 80.0))   // slower: two minutes
         assertEquals(30.0, startNeeds(here = 1.0, all = 30.0, elapsed = 80.0))

@@ -103,6 +103,9 @@ class VkTest {
         assertEquals("https://vk.cover/vk-46_1", rows[0].cards[1].thumb)
     }
 
+    @Test fun theVersionToldIsTheApps() =
+        assertTrue("versionName = \"$VER\"" in File("../app/build.gradle.kts").readText())
+
     @Test fun aLeadIsNotPassed() {   // a far film: only what is about to be watched comes
         val f = File.createTempFile("lead", ".bin").also { it.writeBytes(ByteArray(3 shl 20) { i -> (i * 7).toByte() }) }
         val out = File.createTempFile("lead", ".part")

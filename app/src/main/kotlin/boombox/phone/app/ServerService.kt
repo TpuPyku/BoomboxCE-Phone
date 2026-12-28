@@ -51,7 +51,8 @@ class ServerService : Service() {
 
     private fun start() {
         val t = InnerTubeYt(CookieStore.load(this))
-        val server = Server(t, File(cacheDir, "videos"), log = { Log.i(TAG, it) }, onStreams = { streams = it; awake() })
+        val server = Server(t, File(cacheDir, "videos"), log = { Log.i(TAG, it) }, onStreams = { streams = it; awake() },
+            places = File(filesDir, "places.txt"))
         val h = HttpServer(PORT, onRequest = ::asked, handle = server::handle)
         try {
             h.start()

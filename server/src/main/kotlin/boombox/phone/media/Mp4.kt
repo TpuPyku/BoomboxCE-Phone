@@ -288,6 +288,21 @@ fun readTracks(f: Bytes): List<Track> {
     return tracks
 }
 
+/** Where a plain file's pictures and sound start (its first mdat): what comes before has to be there first; 0 - not seen. */
+fun mediaStart(f: Bytes): Long {
+    val head = ByteArray(16)
+    var p = 0L
+    while (p + 16 <= f.length) {
+        f.read(p, head, 0, 16)
+        val be = Be(head)
+        if (be.type(4) == "mdat") return p
+        val size = be.u32(0).let { if (it == 1L) be.u64(8) else it }
+        if (size < 8) break
+        p += size
+    }
+    return 0
+}
+
 private const val MAX_BOX = 32L shl 20
 
 fun readTracks(f: RandomAccessFile): List<Track> = readTracks(FileBytes(f))

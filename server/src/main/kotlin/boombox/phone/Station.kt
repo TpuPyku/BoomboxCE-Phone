@@ -5,7 +5,7 @@ package boombox.phone
 
 import kotlin.random.Random
 
-class Queue(val key: String, val name: String, first: Page, private val refill: Refill) {
+class Queue(val key: String, val name: String, first: Page, private val refill: Refill, from: Track? = null) {
     /** What comes after the last track: the same again (shuffled anew or not), YouTube's continuation. */
     enum class Refill { SHUFFLE, LOOP, MORE }
 
@@ -13,6 +13,15 @@ class Queue(val key: String, val name: String, first: Page, private val refill: 
     private val base = ArrayList(first.tracks)
     private var more = first.more
     private var pos = 0
+
+    init {   // (where it stopped: a playlist from there; shuffled, a radio - that track first)
+        val at = tracks.indexOfFirst { it.id == from?.id }
+        if (refill == Refill.LOOP) pos = at.coerceAtLeast(0)
+        else if (from != null && (at >= 0 || refill == Refill.MORE)) {
+            val t = if (at >= 0) tracks.removeAt(at) else from
+            tracks.add(0, t)
+        }
+    }
 
     /** Bumped by every jump («дальше», «назад»): the stream drops the track it was sending. */
     @Volatile var seq = 0
@@ -55,7 +64,7 @@ class Queue(val key: String, val name: String, first: Page, private val refill: 
     }
 }
 
-class Station(private val yt: Yt) {
+class Station(private val yt: Yt, private val places: Places = Places(null)) {
     private var queue: Queue? = null
     private var gen = 0
 
@@ -75,6 +84,8 @@ class Station(private val yt: Yt) {
 
     @Synchronized fun live(g: Int) = g == gen
 
+    fun started(q: Queue, t: Track) = places.set(q.key, t)
+
     @Synchronized fun now(): Queue? = queue
 
     @Synchronized fun stop() {
@@ -86,22 +97,23 @@ class Station(private val yt: Yt) {
         "liked" -> {
             val t = yt.liked()
             if (t.isEmpty()) throw YtError("в «Мне нравится» пусто", 404)
-            Queue("liked/me", "Мне нравится", Page(t.shuffled(Random), null), Queue.Refill.SHUFFLE)
+            Queue("liked/me", "Мне нравится", Page(t.shuffled(Random), null), Queue.Refill.SHUFFLE, places["liked/me"])
         }
         "playlist" -> {
             val t = yt.playlist(id)
             if (t.isEmpty()) throw YtError("плейлист пуст", 404)
-            Queue("playlist/$id", "", Page(t, null), Queue.Refill.LOOP)
+            Queue("playlist/$id", "", Page(t, null), Queue.Refill.LOOP, places["playlist/$id"])
         }
         "album" -> {   // (YouTube's album playlists, OLAK5uy..., don't open as playlists: its page's songs)
             val a = yt.album(id)
             if (a.tracks.isEmpty()) throw YtError("альбом пуст", 404)
-            Queue("album/$id", a.name, Page(a.tracks, null), Queue.Refill.LOOP)
+            Queue("album/$id", a.name, Page(a.tracks, null), Queue.Refill.LOOP, places["album/$id"])
         }
         "radio" -> {
             val p = if (id == "me") yt.mix() else yt.radio(id)
             if (p.tracks.isEmpty()) throw YtError("радио не нашлось", 404)
-            Queue("radio/$id", if (id == "me") "Моя волна" else "Радио", endless(p), Queue.Refill.MORE)
+            val from = if (id == "me") places["radio/me"] else null   // (a track's radio: from the track tapped)
+            Queue("radio/$id", if (id == "me") "Моя волна" else "Радио", endless(p), Queue.Refill.MORE, from)
         }
         else -> throw YtError("нет такого источника: $kind", 404)
     }

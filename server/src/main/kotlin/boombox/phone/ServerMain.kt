@@ -1,5 +1,5 @@
 // ServerMain.kt - the server on a PC (the checks with BoomboxCEPC.exe; the phone runs it in its app):
-//   serve [--port 8765] [--cookie-file F] [--demo DIR] [--videos DIR]   (--demo: FakeYt, the folder's files)
+//   serve [--port 8765] [--cookie-file F] [--demo DIR] [--videos DIR] [--places F]   (--demo: FakeYt, the folder's files)
 //   adts IN.m4a OUT.aac                                                  (Adts.kt on a file)
 //   mux VIDEO.mp4 AUDIO.m4a OUT.mp4                                      (Mux.kt on files)
 // The cookie file holds one Cookie header's value (a YouTube Music login); it is read, never printed.
@@ -26,7 +26,8 @@ private fun serve(a: List<String>) {
     val port = opt("--port")?.toInt() ?: 8765
     val demo = opt("--demo")
     val yt: Yt = if (demo != null) FakeYt(File(demo)) else InnerTubeYt(opt("--cookie-file")?.let { File(it).readText().trim() })
-    val server = Server(yt, File(opt("--videos") ?: "phone-videos"), log = { System.err.println(it) })
+    val server = Server(yt, File(opt("--videos") ?: "phone-videos"), log = { System.err.println(it) },
+        places = opt("--places")?.let(::File))
     HttpServer(port, handle = server::handle).start()
     println("$APP $VER on port $port (${if (demo != null) "demo" else "YouTube"}, login: ${yt.account() != null})")
     Thread.currentThread().join()
